@@ -158,34 +158,53 @@ List<MedStatus> allStatuses(List<Med> meds, List<DoseEntry> log, DateTime now) {
   return rows;
 }
 
-/// Upcoming due times, with meds due within 5 minutes of each other grouped.
+/// Every time [s] should ring after [after], up to and including [until]: the
+/// next due time, then each later time the med would be due if that dose is
+/// never logged. Logging a dose starts the list again from the new dose.
+List<DateTime> alarmTimes(MedStatus s, DateTime after, DateTime until) {
+  final due = s.nextDue;
+  if (due == null) return const [];
+  bool inRange(DateTime t) => t.isAfter(after) && !t.isAfter(until);
+
+  switch (s.med.schedule) {
+    case TimesSchedule(:final times):
+      return [
+        if (inRange(due)) due,
+        for (final t in slotsAround(times, after, days: 4))
+          if (t.isAfter(due) && inRange(t)) t,
+      ];
+
+    case IntervalSchedule(:final hours):
+      // Never logged: it counts as due from now, so there is no real due time
+      // to ring at or repeat from.
+      if (s.last == null) return const [];
+      final step = (hours * 60).round();
+      if (step <= 0) return [if (inRange(due)) due];
+      // Skip repeats that are long past.
+      final passed = after.difference(due).inMinutes ~/ step;
+      final out = <DateTime>[];
+      for (var n = passed > 0 ? passed : 0; ; n++) {
+        final t = due.add(Duration(minutes: n * step));
+        if (t.isAfter(until)) return out;
+        if (inRange(t)) out.add(t);
+      }
+  }
+}
+
+/// Upcoming alarm times, with meds due within 5 minutes of each other grouped.
 ///
-/// Clock-time meds include every slot in the [horizon], not just the next one,
-/// so a dose that is never logged doesn't silence the alarms after it. Logging
-/// a dose rebuilds the list.
+/// Includes every alarm in the [horizon], not just each med's next one, so a
+/// dose that is never logged doesn't silence the alarms after it.
 List<AlertGroup> upcomingAlerts(
   List<MedStatus> statuses,
   DateTime now, {
   Duration horizon = const Duration(hours: 36),
-}) {
-  final end = now.add(horizon);
-  final items = [
-    for (final s in statuses)
-      if (s.nextDue != null &&
-          s.nextDue!.isAfter(now) &&
-          s.nextDue!.isBefore(end))
-        (s.nextDue!, s.med.name),
-    for (final s in statuses)
-      if (s.nextDue != null)
-        if (s.med.schedule case TimesSchedule(:final times))
-          for (final t in slotsAround(times, now, days: 4))
-            if (t.isAfter(now) && t.isAfter(s.nextDue!) && t.isBefore(end))
-              (t, s.med.name),
-  ];
-  return _grouped(items);
-}
+}) => _grouped([
+  for (final s in statuses)
+    for (final t in alarmTimes(s, now, now.add(horizon))) (t, s.med.name),
+]);
 
-/// Doses that came due within [window] and still aren't logged. Their
+/// Alarms that rang within [window] for doses that still aren't logged. Their
 /// follow-up reminders must survive when alarms are rebuilt.
 List<AlertGroup> recentlyDue(
   List<MedStatus> statuses,
@@ -193,13 +212,22 @@ List<AlertGroup> recentlyDue(
   Duration window = const Duration(minutes: 30),
 }) => _grouped([
   for (final s in statuses)
-    // A new "every X hours" med counts as due from now, so it was never late.
-    if (s.nextDue != null &&
-        !(s.last == null && s.med.schedule is IntervalSchedule) &&
-        !s.nextDue!.isAfter(now) &&
-        now.difference(s.nextDue!) < window)
-      (s.nextDue!, s.med.name),
+    for (final t in alarmTimes(s, now.subtract(window), now)) (t, s.med.name),
 ]);
+
+/// Cuts [groups] down to [max]. Each med's first alarm is kept ahead of
+/// repeats, so a med taken often can't crowd out one taken once a day.
+List<AlertGroup> limitAlerts(List<AlertGroup> groups, int max) {
+  final seen = <String>{};
+  final first = <AlertGroup>[];
+  final repeats = <AlertGroup>[];
+  for (final g in groups) {
+    final hasNew = g.names.where(seen.add).toList().isNotEmpty;
+    (hasNew ? first : repeats).add(g);
+  }
+  return [...first, ...repeats].take(max).toList()
+    ..sort((a, b) => a.time.compareTo(b.time));
+}
 
 List<AlertGroup> _grouped(List<(DateTime, String)> items) {
   items.sort((a, b) => a.$1.compareTo(b.$1));

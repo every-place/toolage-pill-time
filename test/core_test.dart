@@ -148,6 +148,85 @@ void main() {
     });
   });
 
+  group('alarms when an every X hours dose is missed', () {
+    final log = logOf([(d(1, 8), every6)]);
+    List<DateTime> ringsAt(DateTime now, [List<DoseEntry>? l]) => [
+      for (final g in upcomingAlerts([statusFor(every6, l ?? log, now)], now))
+        g.time,
+    ];
+
+    test('it rings again every X hours', () {
+      expect(ringsAt(d(1, 9)), [
+        d(1, 14),
+        d(1, 20),
+        d(2, 2),
+        d(2, 8),
+        d(2, 14),
+        d(2, 20),
+      ]);
+    });
+
+    test('opening the app after a missed dose keeps the later alarms', () {
+      expect(ringsAt(d(1, 15)).first, d(1, 20));
+      expect(ringsAt(d(1, 20)).first, d(2, 2));
+      expect(ringsAt(d(9, 9)).first, d(9, 14));
+    });
+
+    test('logging a late dose restarts the alarms from that dose', () {
+      final late = logOf([(d(1, 8), every6), (d(1, 16), every6)]);
+      expect(ringsAt(d(1, 16), late).first, d(1, 22));
+    });
+
+    test('nothing rings before the safe time', () {
+      final wide = every6.copyWith(minGapMinutes: 8 * 60);
+      final s = statusFor(wide, logOf([(d(1, 8), wide)]), d(1, 9));
+      expect(upcomingAlerts([s], d(1, 9)).first.time, d(1, 16));
+    });
+
+    test('a med never logged has no alarm times yet', () {
+      expect(ringsAt(d(1, 9), []), isEmpty);
+      final s = statusFor(every6, [], d(1, 9));
+      expect(recentlyDue([s], d(1, 9)), isEmpty);
+    });
+
+    test('follow-ups are kept after a second missed dose', () {
+      final a = statusFor(every6, log, d(1, 20, 5));
+      expect(recentlyDue([a], d(1, 20, 5)).single.time, d(1, 20));
+      expect(recentlyDue([a], d(1, 20, 45)), isEmpty);
+      final b = statusFor(
+        twiceDaily,
+        logOf([(d(1, 8), twiceDaily)]),
+        d(2, 8, 5),
+      );
+      expect(recentlyDue([b], d(2, 8, 5)).single.time, d(2, 8));
+    });
+
+    test('a frequent med does not crowd out a daily one', () {
+      final often = Med(
+        id: 'o',
+        name: 'Often',
+        schedule: const IntervalSchedule(2),
+        minGapMinutes: 60,
+      );
+      final daily = Med(
+        id: 'n',
+        name: 'Daily',
+        schedule: const TimesSchedule([ClockTime(7, 0)]),
+        minGapMinutes: 60,
+      );
+      final now = d(1, 8);
+      final all = upcomingAlerts([
+        statusFor(often, logOf([(now, often)]), now),
+        statusFor(daily, logOf([(now, daily)]), now),
+      ], now);
+      final kept = limitAlerts(all, 8);
+      expect(kept.length, 8);
+      expect(kept.first.time, d(1, 10));
+      expect(kept.last.names, ['Daily']);
+      expect(kept.last.time, d(2, 7));
+    });
+  });
+
   test('statuses put due meds first and skip inactive ones', () {
     final off = every6.copyWith(name: 'Off', active: false);
     final log = logOf([(d(1, 5), every6)]);
@@ -162,7 +241,10 @@ void main() {
       logOf([(d(1, 0, 3), every6)]),
       d(1, 1),
     );
-    final groups = upcomingAlerts([a, b], d(1, 1));
+    final groups = upcomingAlerts([
+      a,
+      b,
+    ], d(1, 1), horizon: const Duration(hours: 8));
     expect(groups.length, 1);
     expect(groups.first.time, d(1, 6));
   });

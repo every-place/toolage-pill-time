@@ -5,7 +5,7 @@ A medication tracker for iPhone and Android, built for someone who sometimes wak
 - **Flexible schedules.** Each med runs either "every X hours" or at fixed clock times.
 - **Fast logging.** Tap **TAKE MEDS**, snap a photo of the pills, and tap **SAVE**. Meds that are due are already ticked.
 - **Never too soon.** Each med has a minimum gap between doses. A late dose pushes the next one back automatically, and every alarm after it moves too.
-- **Loud alarms.** On iPhone (iOS 26+), Pill Time sets real system alarms. On Android, it sets alarm-clock alerts that use the alarm sound, keep ringing, and show over the lock screen. If a dose still isn't logged, follow-up reminders come 10, 20 and 30 minutes later.
+- **Loud alarms.** On iPhone (iOS 26+), Pill Time sets real system alarms. On Android, it sets alarm-clock alerts that use the alarm sound, keep ringing, and show over the lock screen. If a dose still isn't logged, follow-up reminders come 10, 20 and 30 minutes later. A missed dose never silences the next alarm: clock-time meds ring at their next time, and "every X hours" meds ring again X hours later. If nothing is logged, open the app at least once a day so it can set more alarms.
 - **A record.** Every dose is saved with its time, photo and med list. The History screen can share the log as a spreadsheet (CSV).
 - **FDA label lookup.** When you add a med, you can pull its official dosing text from the FDA's free [openFDA](https://open.fda.gov/apis/drug/label/) database and get a suggested gap. The gap is never saved until a person confirms it.
 
