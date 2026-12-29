@@ -36,6 +36,8 @@ jobs:
   ios:
     name: iPhone build check
     runs-on: macos-26
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -56,3 +58,20 @@ jobs:
         with:
           name: pill-time-iphone-ipa
           path: build/ipa/PillTime.ipa
+      # Also put the IPA on a fixed GitHub Release so it can be downloaded
+      # without a GitHub sign-in and never expires (artifacts last 90 days).
+      # Runs for main and manual builds, never for pull requests.
+      - name: Publish IPA to the "iphone-latest" release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          notes="Build ${{ github.run_number }} from ${{ github.ref_name }} (${GITHUB_SHA::7}). Install PillTime.ipa with AltStore."
+          if gh release view iphone-latest >/dev/null 2>&1; then
+            gh release edit iphone-latest --notes "$notes"
+          else
+            gh release create iphone-latest --prerelease --target "$GITHUB_SHA" \
+              --title "Latest iPhone build" --notes "$notes"
+          fi
+          gh release upload iphone-latest build/ipa/PillTime.ipa --clobber
