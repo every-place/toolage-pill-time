@@ -72,7 +72,7 @@ Limits of a free Apple ID: each install lasts **7 days** and must be refreshed, 
 3. **On the iPhone:**
    - Turn on **Settings → Privacy & Security → Developer Mode**. The phone restarts.
    - Go to **Settings → General → VPN & Device Management**, tap your Apple ID, and tap **Trust**.
-4. **Get the app file on the iPhone.** In Safari on the iPhone, sign in to GitHub and open this repo's **Actions** tab. Open the latest green **Build** run on `main` and, under **Artifacts**, download **pill-time-iphone-ipa**. In the **Files** app, open Downloads and tap the zip to unzip it. You now have `PillTime.ipa`.
+4. **Get the app file on the iPhone.** In Safari on the iPhone, open the [Latest iPhone build](https://github.com/every-place/toolage-pill-time/releases/tag/iphone-latest) release and tap **PillTime.ipa**. No GitHub sign-in is needed, and every build of `main` replaces it with the newest version. (The same file is also under **Artifacts** on each green **Build** run in the **Actions** tab, zipped, for 90 days, and that download needs a GitHub sign-in.)
 5. **Install Pill Time.** Open **AltStore**, go to the **My Apps** tab, tap **+** at the top, and choose `PillTime.ipa`. Sign in with your Apple ID if it asks.
 6. **Open Pill Time** and allow notifications and alarms.
 
