@@ -95,7 +95,9 @@ DateTime? plannedNext(Med med, DateTime? last, DateTime now) {
       // The last dose covers the slot nearest to it, and the next dose is the
       // slot after that. If several slots were missed, that slot is in the
       // past, so one dose shows as due. Doses never stack up.
-      final all = slotsAround(times, last);
+      // Four days, not three: a once-a-day dose taken late in the evening is
+      // nearest to tomorrow's slot, so the slot after that must be here too.
+      final all = slotsAround(times, last, days: 4);
       var covered = all.first;
       for (final s in all) {
         if (s.difference(last).abs() < covered.difference(last).abs()) {
@@ -157,6 +159,10 @@ List<MedStatus> allStatuses(List<Med> meds, List<DoseEntry> log, DateTime now) {
 }
 
 /// Upcoming due times, with meds due within 5 minutes of each other grouped.
+///
+/// Clock-time meds include every slot in the [horizon], not just the next one,
+/// so a dose that is never logged doesn't silence the alarms after it. Logging
+/// a dose rebuilds the list.
 List<AlertGroup> upcomingAlerts(
   List<MedStatus> statuses,
   DateTime now, {
@@ -169,8 +175,34 @@ List<AlertGroup> upcomingAlerts(
           s.nextDue!.isAfter(now) &&
           s.nextDue!.isBefore(end))
         (s.nextDue!, s.med.name),
-  ]..sort((a, b) => a.$1.compareTo(b.$1));
+    for (final s in statuses)
+      if (s.nextDue != null)
+        if (s.med.schedule case TimesSchedule(:final times))
+          for (final t in slotsAround(times, now, days: 4))
+            if (t.isAfter(now) && t.isAfter(s.nextDue!) && t.isBefore(end))
+              (t, s.med.name),
+  ];
+  return _grouped(items);
+}
 
+/// Doses that came due within [window] and still aren't logged. Their
+/// follow-up reminders must survive when alarms are rebuilt.
+List<AlertGroup> recentlyDue(
+  List<MedStatus> statuses,
+  DateTime now, {
+  Duration window = const Duration(minutes: 30),
+}) => _grouped([
+  for (final s in statuses)
+    // A new "every X hours" med counts as due from now, so it was never late.
+    if (s.nextDue != null &&
+        !(s.last == null && s.med.schedule is IntervalSchedule) &&
+        !s.nextDue!.isAfter(now) &&
+        now.difference(s.nextDue!) < window)
+      (s.nextDue!, s.med.name),
+]);
+
+List<AlertGroup> _grouped(List<(DateTime, String)> items) {
+  items.sort((a, b) => a.$1.compareTo(b.$1));
   final groups = <AlertGroup>[];
   for (final (t, name) in items) {
     if (groups.isNotEmpty &&

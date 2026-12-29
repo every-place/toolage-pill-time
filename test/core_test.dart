@@ -101,6 +101,53 @@ void main() {
     });
   });
 
+  group('once a day', () {
+    final daily = Med(
+      id: 'c',
+      name: 'C',
+      schedule: const TimesSchedule([ClockTime(8, 0)]),
+      minGapMinutes: 18 * 60,
+    );
+
+    test('a dose at any time of day has a next dose', () {
+      for (var minute = 0; minute < 24 * 60; minute++) {
+        final t = d(10, 0, minute);
+        final s = statusFor(daily, logOf([(t, daily)]), t);
+        expect(s.nextDue!.isAfter(t), isTrue, reason: '$t');
+      }
+    });
+  });
+
+  group('alarms when a dose is missed', () {
+    test('later clock times still ring', () {
+      final s = statusFor(twiceDaily, logOf([(d(1, 8), twiceDaily)]), d(1, 9));
+      final times = upcomingAlerts([s], d(1, 9)).map((g) => g.time);
+      expect(times, [d(1, 20), d(2, 8), d(2, 20)]);
+    });
+
+    test('a med added after its morning time rings tonight', () {
+      final s = statusFor(twiceDaily, [], d(1, 9));
+      expect(upcomingAlerts([s], d(1, 9)).first.time, d(1, 20));
+    });
+
+    test('no alarm inside the gap after a late dose', () {
+      final log = logOf([(d(1, 11), twiceDaily)]);
+      final s = statusFor(twiceDaily, log, d(1, 12));
+      final times = upcomingAlerts([s], d(1, 12)).map((g) => g.time);
+      expect(times, [d(1, 21), d(2, 8), d(2, 20)]);
+    });
+
+    test('follow-ups are kept for 30 minutes, until logged', () {
+      final log = logOf([(d(1, 8), twiceDaily)]);
+      List<AlertGroup> at(DateTime now, List<DoseEntry> l) =>
+          recentlyDue([statusFor(twiceDaily, l, now)], now);
+      expect(at(d(1, 20, 5), log).single.time, d(1, 20));
+      expect(at(d(1, 20, 45), log), isEmpty);
+      final logged = logOf([(d(1, 8), twiceDaily), (d(1, 20, 4), twiceDaily)]);
+      expect(at(d(1, 20, 5), logged), isEmpty);
+    });
+  });
+
   test('statuses put due meds first and skip inactive ones', () {
     final off = every6.copyWith(name: 'Off', active: false);
     final log = logOf([(d(1, 5), every6)]);

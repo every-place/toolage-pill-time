@@ -86,7 +86,8 @@ enum AlarmScheduler {
     }
   }
 
-  /// Replaces all of this app's alarms. Returns false if alarms aren't allowed.
+  /// Replaces all of this app's alarms. Returns false if alarms aren't
+  /// allowed or any could not be set, so the app falls back to notifications.
   static func reschedule(_ alarms: [(Date, String)]) async -> Bool {
     guard await requestAuthorization() else { return false }
     let manager = AlarmManager.shared
@@ -95,6 +96,7 @@ enum AlarmScheduler {
         try? manager.cancel(id: alarm.id)
       }
     }
+    var allSet = true
     for (time, title) in alarms where time > Date() {
       let alert = AlarmPresentation.Alert(
         title: LocalizedStringResource(stringLiteral: title),
@@ -106,9 +108,13 @@ enum AlarmScheduler {
       let config = AlarmManager.AlarmConfiguration<PillMetadata>.alarm(
         schedule: .fixed(time),
         attributes: attributes)
-      _ = try? await manager.schedule(id: UUID(), configuration: config)
+      do {
+        _ = try await manager.schedule(id: UUID(), configuration: config)
+      } catch {
+        allSet = false
+      }
     }
-    return true
+    return allSet
   }
 }
 #endif

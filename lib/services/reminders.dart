@@ -97,7 +97,15 @@ class Reminders {
     }
   }
 
-  Future<void> reschedule(List<MedStatus> statuses) async {
+  Future<void> _queue = Future.value();
+
+  /// Rebuilds run one at a time, so two quick changes can't mix their alarms.
+  Future<void> reschedule(List<MedStatus> statuses) =>
+      _queue = _queue.then((_) => _rebuild(statuses)).catchError((Object e) {
+        debugPrint('Could not rebuild reminders: $e');
+      });
+
+  Future<void> _rebuild(List<MedStatus> statuses) async {
     final now = DateTime.now();
     final groups = upcomingAlerts(statuses, now).take(maxGroups).toList();
     await _notes.cancelAll();
@@ -121,6 +129,19 @@ class Reminders {
     }
 
     var id = 0;
+    // Doses already due: the alarm has rung, but keep the follow-ups to come.
+    for (final g in recentlyDue(statuses, now)) {
+      for (final m in nagMinutes) {
+        final when = g.time.add(Duration(minutes: m));
+        if (!when.isAfter(now)) continue;
+        await _schedule(
+          id++,
+          'Still need to log your meds',
+          g.names.join(', '),
+          when,
+        );
+      }
+    }
     for (final g in groups) {
       final names = g.names.join(', ');
       // With iPhone alarms on, the alarm covers the due time and notifications
