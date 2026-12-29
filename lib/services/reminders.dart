@@ -107,7 +107,7 @@ class Reminders {
 
   Future<void> _rebuild(List<MedStatus> statuses) async {
     final now = DateTime.now();
-    final groups = upcomingAlerts(statuses, now).take(maxGroups).toList();
+    final groups = limitAlerts(upcomingAlerts(statuses, now), maxGroups);
     await _notes.cancelAll();
 
     var iosAlarmsSet = false;
